@@ -1,4 +1,5 @@
 import { unzipSync } from "fflate";
+import { ZodError } from "zod";
 import {
   mergeAccountLists,
   parseFollowersJson,
@@ -146,8 +147,13 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
     const response: WorkerResponse = { ok: true, data };
     self.postMessage(response);
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Failed to parse export.";
+    let message = "Failed to parse export.";
+    if (err instanceof ZodError) {
+      message =
+        "Invalid Instagram export JSON structure. Make sure you selected JSON format and uploaded followers_1.json / following.json.";
+    } else if (err instanceof Error) {
+      message = err.message;
+    }
     const response: WorkerResponse = { ok: false, error: message };
     self.postMessage(response);
   }

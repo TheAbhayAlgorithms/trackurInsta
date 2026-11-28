@@ -8,18 +8,13 @@ import type {
 const USERNAME_REGEX = /^[a-zA-Z0-9._]{1,64}$/;
 
 const stringListEntrySchema = z.object({
-  value: z
-    .string()
-    .trim()
-    .min(1, "Username cannot be empty")
-    .max(64, "Username too long")
-    .regex(USERNAME_REGEX, "Invalid Instagram username format"),
+  value: z.string().trim().optional(),
   href: z.string().optional().default(""),
   timestamp: z.number().int().nonnegative().optional().default(0),
 });
 
 const relationshipItemSchema = z.object({
-  title: z.string().optional(),
+  title: z.string().trim().optional(),
   media_list_data: z.array(z.unknown()).optional(),
   string_list_data: z.array(stringListEntrySchema).min(1),
 });
@@ -29,6 +24,27 @@ export const followersFileSchema = z.array(relationshipItemSchema);
 export const followingFileSchema = z.object({
   relationships_following: z.array(relationshipItemSchema),
 });
+
+function extractUsernameFromHref(rawHref?: string): string | null {
+  if (!rawHref) return null;
+  try {
+    const parsed = new URL(rawHref);
+    if (
+      parsed.protocol === "https:" &&
+      (parsed.hostname === "www.instagram.com" ||
+        parsed.hostname === "instagram.com")
+    ) {
+      const parts = parsed.pathname.split("/").filter(Boolean);
+      const candidate = parts[0] === "_u" ? parts[1] : parts[0];
+      if (candidate && USERNAME_REGEX.test(candidate)) {
+        return candidate;
+      }
+    }
+  } catch {
+    // Ignore invalid URLs
+  }
+  return null;
+}
 
 /**
  * Builds a safe canonical Instagram profile URL, ignoring any untrusted href scheme.
@@ -59,11 +75,23 @@ function normalizeItems(
   for (const item of items) {
     const entry = item.string_list_data[0];
     if (!entry) continue;
-    const key = entry.value.toLowerCase();
+
+    const rawUsername =
+      (entry.value && entry.value.length > 0 ? entry.value : null) ??
+      (item.title && item.title.length > 0 ? item.title : null) ??
+      extractUsernameFromHref(entry.href);
+
+    if (!rawUsername || !USERNAME_REGEX.test(rawUsername)) {
+      throw new Error(
+        "Invalid or missing Instagram username in export item."
+      );
+    }
+
+    const key = rawUsername.toLowerCase();
     const existing = byUsername.get(key);
     const account: InstagramAccount = {
-      username: entry.value,
-      href: safeProfileHref(entry.value, entry.href),
+      username: rawUsername,
+      href: safeProfileHref(rawUsername, entry.href),
       timestamp: entry.timestamp ?? 0,
     };
 

@@ -107,6 +107,31 @@ describe("Instagram export parser", () => {
     ]);
   });
 
+  it("parses newer following.json where username is in title and omitted from string_list_data", () => {
+    const newerFollowing = {
+      relationships_following: [
+        {
+          title: "newer_account",
+          string_list_data: [
+            {
+              href: "https://www.instagram.com/_u/newer_account",
+              timestamp: 1730000000,
+            },
+          ],
+        },
+      ],
+    };
+
+    const parsed = parseFollowingJson(newerFollowing);
+    expect(parsed).toEqual([
+      {
+        username: "newer_account",
+        href: "https://www.instagram.com/_u/newer_account",
+        timestamp: 1730000000,
+      },
+    ]);
+  });
+
   it("rejects malformed JSON structures with Zod", () => {
     expect(() => parseFollowersJson({ wrong: true })).toThrow();
     expect(() =>
